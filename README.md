@@ -1,29 +1,23 @@
-# Welcome to your Lovable project
+# FUTES Nexus
 
-This project was built with [Lovable](https://lovable.dev).
+An AI-powered, offline-ready study feed that converts university courses into daily study cards, memory tricks, and interactive quizzes for FUTES students.
 
-## Build with Lovable
+## 🚀 About the Project
+FUTES students struggle to find curated, course-specific study materials, especially when internet access is unreliable. Nexus solves this by generating a daily feed of study cards tailored to their exact course and level (100L/200L). It includes memory tricks, exam traps, interactive AI quizzes, and a voice assistant.
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+## ✨ Features
+*   **AI-Generated Study Cards:** Uses Groq API to generate lessons, memory tricks, and exam traps.
+*   **Voice Interface:** Integrated with Deepgram for text-to-speech and speech-to-text.
+*   **Interactive Quizzes:** AI-generated quizzes with Easy, Medium, and Hard difficulty levels.
+*   **Offline-Ready PWA:** Caches study materials so students can read without an internet connection.
+*   **Premium UI:** A beautiful dark-mode interface with a custom floating Orb.
+*   **Custom Domain:** Live on a custom domain powered by Itoka DNS.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+## 🛠️ Tech Stack
+*   **Frontend:** React, TypeScript, Tailwind CSS
+*   **AI & Voice:** Groq API, Deepgram API
+*   **Deployment:** Vercel, Itoka DNS
+*   **PWA:** Vite PWA Plugin
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+## 👨🏾‍💻 Built By
+MWW Studio (Victor Ajewole) for the Iyin-Ekiti TechFest 2026.
