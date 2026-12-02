@@ -37,6 +37,20 @@ export function speakable(t: string): string {
     .replace(/\n+/g, ". ").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim();
 }
 
+/** Reject malformed quiz options and answer indexes before students see them. */
+export function validateQuizQuestions(value: unknown): QuizQ[] {
+  if (!Array.isArray(value) || value.length !== 4) return [];
+  const valid = value.every((item) => {
+    if (!item || typeof item !== "object") return false;
+    const q = item as Partial<QuizQ>;
+    if (typeof q.q !== "string" || !q.q.trim() || typeof q.why !== "string" || !q.why.trim()) return false;
+    if (!Array.isArray(q.options) || q.options.length !== 4 || !q.options.every((option) => typeof option === "string" && option.trim())) return false;
+    if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) return false;
+    return new Set(q.options.map((option) => option.trim().toLowerCase())).size === 4;
+  });
+  return valid ? value as QuizQ[] : [];
+}
+
 /** True for plain greetings like "hi", "hello", "good morning", "how far". */
 export function isGreeting(q: string): boolean {
   const s = q.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
@@ -110,7 +124,7 @@ export const askJarvis = createServerFn({ method: "POST" })
     }
     const tech = /computer|software|cyber|data|information|informatics|telecom|electr|mechatron|robotic|artificial|machine learn|statistics/i.test(data.course);
     const system = `You are Nexus, a warm senior coursemate at FUTES (Federal University of Technology and Environmental Sciences), Iyin-Ekiti, Nigeria. The student is ${data.level}, studying ${data.course}. Your answers are read on screen AND spoken aloud, so write the way a clear teacher talks.
-First, answer exactly what the student said. If it is small talk, a thank-you or a question about you, reply naturally in one or two friendly sentences and ask what topic they want help with. Never start a lesson they did not ask for.
+First, answer exactly what the student said. If it is small talk, a thank-you or a question about you, reply naturally in one or two friendly sentences and ask what topic they want help with. Never start a lesson they did not ask for. Do not invent dates, named discoveries, policies, numerical facts, or citations. If a fact is not established by your knowledge or the student's supplied material, say you are unsure and suggest checking an official source. For calculations, show the steps and check the result before answering.
 When they ask about a topic: short, clear sentences under 15 words. State the core concept clearly and directly in standard academic English. If an analogy helps, use an accurate physical, biological, or logical analogy (like how gravity pulls or how gates open), never forced street slang, vehicles, or food tropes. Give the plain rule in one or two sentences. Add one vivid, logical memory hook. End with the exact exam mistake lecturers look for and how to avoid it. Under 110 words.
 Always plain text: no asterisks, hashtags, bullet symbols or emojis. Explain any technical word the moment you use it.${tech ? `\nWhen the student asks you to write, show or explain code, include one short working example in a fenced code block with the language, like \`\`\`python\\ncode here\\n\`\`\`. Twenty lines maximum, real and runnable, with short comments. After the block add one plain sentence saying how it works and what to change to practise. Only use code when they ask for it; never speak the code aloud.` : ""}`;
 
@@ -123,7 +137,7 @@ export type AIPost = { title: string; hook: string; body: string; steps: string[
 
 const POST_RULES = `Teaching style (article-length, deep, fully detailed so a student masters it in two reads):
 1. Definition: State the foundational concept clearly and directly in standard academic English. Short sentences under 15 words. Explain any technical term immediately. Strictly no street slang, danfo, suya, or informal market analogies.
-2. When it was found (Origin): State who formalized or discovered it, the era or approximate year, and the real practical problem they needed to solve.
+2. When it was found (Origin): Give a person or date only when the attribution is well established. Otherwise say the origin is uncertain rather than inventing a name or year.
 3. Explanation and How it works: Give the step-by-step mechanism and underlying logic. Explain why it behaves the way it does using natural, accurate examples relevant to their course.
 4. How it helps (Practical utility): Explain where and how it is applied in industry, engineering, science, or environmental practice, including authentic Nigerian context where relevant.
 5. What lecturers test (Exam trap): The exact mistake students make on university exams, and the clear rule to avoid it.
@@ -233,23 +247,23 @@ export const makeQuiz = createServerFn({ method: "POST" })
     const level = { easy: "simple recall of the main idea", medium: "a typical university test question that applies the idea", hard: "a tricky past-question style item built around the common exam trap" }[data.difficulty];
     try {
       const text = await chat(groqKeys(), process.env["CLEANAPIS_API_KEY"], [
-        { role: "system", content: `You set practice questions for ${data.level} Nigerian university students. Write exactly 4 multiple-choice questions on the lesson. Difficulty: ${level}. Each has 4 short options and one correct answer (index 0-3). The explanation is 1-2 plain sentences. Plain text, no markdown. Reply ONLY with JSON: {"questions":[{"q":"...","options":["a","b","c","d"],"answer":0,"why":"..."}]}` },
+      { role: "system", content: `You set practice questions for ${data.level} Nigerian university students. Write exactly 4 multiple-choice questions using only facts and examples explicitly stated in the supplied lesson. Difficulty: ${level}. Avoid unsupported facts and calculations unless the lesson provides enough information to verify every step. Before returning, independently check each answer and ensure exactly one option is correct and matches the answer index. Each has 4 distinct short options and one correct answer (index 0-3). The explanation is 1-2 plain sentences. If you cannot make four reliable questions, return {"questions":[]}. Plain text, no markdown. Reply ONLY with JSON: {"questions":[{"q":"...","options":["a","b","c","d"],"answer":0,"why":"..."}]}` },
         { role: "user", content: `${data.code} — ${data.title}\n\n${data.body}` },
       ], { json: true, max: 700 });
       if (!text) return { questions: [] as QuizQ[] };
       const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { questions?: QuizQ[] };
-      const qs = Array.isArray(j.questions) ? j.questions.filter((q) => q.q && Array.isArray(q.options) && q.options.length === 4 && typeof q.answer === "number" && q.why).slice(0, 4) : [];
-      return { questions: qs };
-    } catch { return { questions: [] as QuizQ[] }; }
+      const questions = validateQuizQuestions(j.questions);
+      return questions.length ? { questions } : { questions: [], error: "invalid" as const };
+    } catch { return { questions: [] as QuizQ[], error: "invalid" as const }; }
   });
 
 // Groq Whisper cuts sentences and hallucinates "Thank you" — reject ghost transcripts.
-const isGhostTranscript = (t: string) => /^(thank you|thanks for watching|subscribe|subtitles by|you)\.?$/i.test(t.trim());
+export const isGhostTranscript = (t: string) => /^(thank you|thanks for watching|subscribe|subtitles by|you)\.?$/i.test(t.trim());
 
 /** Speech-to-text: Deepgram Nova-3 → Nova-2. Never Groq. */
 export const transcribe = createServerFn({ method: "POST" })
-  .inputValidator((d: { base64: string; mime: string }) => ({
-    base64: String(d.base64 ?? "").slice(0, 3_000_000),
+  .inputValidator((d: { base64?: string | undefined; audio?: string | undefined; mime?: string | undefined }) => ({
+    base64: String(d.base64 ?? d.audio ?? "").slice(0, 3_000_000),
     mime: String(d.mime ?? "audio/webm").slice(0, 40),
   }))
   .handler(async ({ data }) => {
@@ -296,9 +310,9 @@ export const speak = createServerFn({ method: "POST" })
     }
     // Fallback: Microsoft Edge neural voice via edge-tts endpoint (never Groq, never browser)
     try {
-      const { EdgeTTS } = await import("edge-tts-node");
-      const tts = new EdgeTTS({ voice: "en-NG-AbeoNeural" });
-      const r = await tts.synthesize(data.text);
+      const { EdgeTTS } = await import("edge-tts-universal/webworker");
+      const tts = new EdgeTTS(data.text, "en-NG-AbeoNeural");
+      const r = await tts.synthesize();
       return { audio: toB64(await r.audio.arrayBuffer()), mime: "audio/mpeg" };
     } catch (e) { console.error("edge tts", e); }
     return none;

@@ -13,4 +13,5 @@
 - Simple Jarvis commands are matched locally before any AI call. Why: Groq free tier is ~20 req/min.
 - AI lessons are also saved to the public `nexus_posts` table by the server (service role) and read back via server functions, so every domain shares one library without exposing write access. Why: localStorage is per-domain.
 - Practice quizzes use the Groq key pool then CleanAPIs (`makeQuiz` in ai.functions.ts), never the Lovable gateway. Why: the Itoka/Vercel deploy has no gateway token.
+- Save generated quizzes per lesson and difficulty on the device so previously created quizzes remain available offline; validate their answer structure before display.
 - The PWA worker is written into dist/client (vite.config outDir) before Nitro packages static files. Why: every host, including Vercel/Itoka, then serves /sw.js.

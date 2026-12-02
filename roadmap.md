@@ -7,3 +7,6 @@
 - [x] Shared lesson library in database (works on any domain)
 - [x] Practice quiz, ChatGPT-style chat box, editable voice input, fast Deepgram voice, Student guide 2026/2027
 - [ ] Real departmental timetable (waiting on user)
+- [ ] Repair microphone transcription, make speech steadier, and add read-along tracking
+- [ ] Save quizzes and spoken audio for offline replay; improve lesson-card presentation
+- [ ] Show accurate publication dates in West Africa Time and reduce unsupported AI claims

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanChat, isGhostTranscript, isGreeting, speechText } from "@/lib/ai.functions";
+import { cleanChat, isGhostTranscript, isGreeting, speechText, validateQuizQuestions } from "@/lib/ai.functions";
 
 describe("Nexus chat greeting", () => {
   it("treats hi as a greeting", () => expect(isGreeting("hi")).toBe(true));
@@ -18,6 +18,13 @@ describe("chat code blocks", () => {
   });
   it("strips markdown noise from prose", () => expect(cleanChat("a **bold** idea")).toBe("a bold idea"));
   it("never reads code aloud", () => expect(speechText("Look:\n```js\nlet x = 1;\n```")).not.toContain("let x"));
+});
+
+describe("quiz safety checks", () => {
+  const question = { q: "Which option is correct?", options: ["A", "B", "C", "D"], answer: 1, why: "The lesson states B." };
+  it("accepts exactly four well-formed questions", () => expect(validateQuizQuestions([question, question, question, question])).toHaveLength(4));
+  it("rejects an answer index outside the choices", () => expect(validateQuizQuestions([{ ...question, answer: 4 }, question, question, question])).toEqual([]));
+  it("rejects duplicate choices that could make answers ambiguous", () => expect(validateQuizQuestions([{ ...question, options: ["A", "A", "C", "D"] }, question, question, question])).toEqual([]));
 });
 
 import { speakable } from "@/lib/ai.functions";

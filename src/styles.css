@@ -238,6 +238,22 @@ html { scrollbar-gutter: stable; }
   contain: layout paint;
   transform: translateZ(0);
 }
+.lesson-card {
+  border-color: color-mix(in oklab, var(--color-primary) 32%, var(--color-border));
+  box-shadow: 0 14px 34px -20px color-mix(in oklab, var(--color-primary) 42%, transparent);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.lesson-card::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-primary), var(--color-gold), transparent);
+  opacity: .75;
+}
+.lesson-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 58%, var(--color-border));
+  box-shadow: 0 16px 38px -18px color-mix(in oklab, var(--color-primary) 52%, transparent);
+}
 .brand-gradient {
   background: linear-gradient(90deg, var(--color-primary), oklch(0.78 0.15 230), var(--color-gold));
   -webkit-background-clip: text; background-clip: text; color: transparent;

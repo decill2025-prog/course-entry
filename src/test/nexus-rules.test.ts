@@ -18,7 +18,7 @@ describe("nexus rules", () => {
 
 import { schemeFor } from "@/lib/scheme";
 import { COURSES as ALL_COURSES } from "@/lib/nexus-data";
-import { DAILY_CAP, remainingToday, spendOne, postedToday } from "@/lib/feed-engine";
+import { DAILY_CAP, dayKeyWAT, formatFeedDate, loadQuiz, remainingToday, saveQuiz, spendOne, postedToday } from "@/lib/feed-engine";
 describe("scheme of work", () => {
   it("every one of the 35 courses has 100L and 200L courses", () => {
     for (const c of ALL_COURSES) {
@@ -47,6 +47,23 @@ describe("one lesson per day", () => {
     expect(postedToday(morning, [{ at: Date.parse("2026-11-04T06:00:00Z") }])).toBe(true);
     expect(postedToday(morning, [{ at: Date.parse("2026-11-03T18:00:00Z") }])).toBe(false);
     expect(postedToday(morning, [])).toBe(false);
+  });
+});
+
+describe("Nigeria feed dates and offline quizzes", () => {
+  it("uses West Africa calendar dates around midnight", () => {
+    expect(dayKeyWAT(new Date("2026-12-01T22:59:00Z"))).toBe("2026-12-01");
+    expect(dayKeyWAT(new Date("2026-12-01T23:00:00Z"))).toBe("2026-12-02");
+  });
+  it("shows stored publication time in WAT", () => {
+    expect(formatFeedDate(Date.parse("2026-12-02T13:58:00Z"))).toBe("2 Dec 2026 · 14:58 WAT");
+  });
+  it("keeps a generated quiz available on this device", () => {
+    localStorage.clear();
+    const questions = Array.from({ length: 4 }, (_, i) => ({ q: `Question ${i + 1}`, options: ["A", "B", "C", "D"], answer: 0, why: "The lesson says A." }));
+    saveQuiz("lesson-1", "easy", questions);
+    expect(loadQuiz("lesson-1", "easy")).toEqual(questions);
+    expect(loadQuiz("lesson-1", "hard")).toEqual([]);
   });
 });
 

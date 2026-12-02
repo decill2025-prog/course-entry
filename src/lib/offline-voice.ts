@@ -26,27 +26,49 @@ export async function warmKitten() {
 
 export function stopKitten() { try { src?.stop(); } catch { /* ignore */ } src = null; }
 
-export async function speakOffline(text: string, onEnd?: () => void, shared?: AudioContext | null): Promise<boolean> {
+export async function speakOffline(text: string, onEnd?: () => void, shared?: AudioContext | null, onProgress?: (wordIndex: number) => void): Promise<boolean> {
   try {
     const t = await loadKitten();
     stopKitten();
     // Reuse the AudioContext the app unlocked inside the user's tap when one is passed, so mobile autoplay allows it.
     if (shared) ctx = shared; else ctx ??= new AudioContext();
     if (ctx.state === "suspended") await ctx.resume().catch(() => undefined);
-    const sentences = text.match(/[^.!?]+[.!?]*/g)?.slice(0, 12) ?? [text];
+    const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
+    const totalWords = Math.max(1, text.trim().split(/\s+/).length);
+    let completedWords = 0;
     let stopped = false;
     for (const s of sentences) {
       const a = await t.generate(s.trim(), { voice: "Bella" });
       if (stopped) break;
+      const phraseWords = Math.max(1, s.trim().split(/\s+/).length);
       await new Promise<void>((res) => {
-        const node = ctx!.createBufferSource();
-        node.buffer = a.toAudioBuffer(ctx!);
-        node.connect(ctx!.destination);
-        node.onended = () => { if (src !== node) stopped = true; res(); };
-        src = node; node.start();
+        const audioContext = ctx;
+        if (!audioContext) { res(); return; }
+        const node = audioContext.createBufferSource();
+        node.buffer = a.toAudioBuffer(audioContext);
+        node.connect(audioContext.destination);
+        const activeNode = node;
+        let frame = 0;
+        const track = () => {
+          if (src !== activeNode) return;
+          const progress = activeNode.buffer.duration > 0 ? Math.min(1, (audioContext.currentTime - startedAt) / activeNode.buffer.duration) : 0;
+          onProgress?.(Math.min(totalWords - 1, completedWords + Math.floor(progress * phraseWords)));
+          if (progress < 1) frame = requestAnimationFrame(track);
+        };
+        const startedAt = audioContext.currentTime;
+        node.onended = () => {
+          cancelAnimationFrame(frame);
+          if (src !== activeNode) stopped = true;
+          completedWords += phraseWords;
+          res();
+        };
+        src = node;
+        node.start();
+        frame = requestAnimationFrame(track);
       });
       if (stopped) return true;
     }
+    onProgress?.(-1);
     onEnd?.();
     return true;
   } catch (e) { console.warn(e); return false; }
