@@ -21,16 +21,17 @@ export type Database = {
           created_at: string
           id: string
           level: string
-          payload: Json
+          payload: NonNullable<Json>
           topic: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           course: string
           created_at?: string
           id: string
           level: string
-          payload: Json
+          payload: NonNullable<Json>
           topic: string
         }
         Update: {
@@ -39,7 +40,7 @@ export type Database = {
           created_at?: string
           id?: string
           level?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           topic?: string
         }
         Relationships: []
