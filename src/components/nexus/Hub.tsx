@@ -7,8 +7,8 @@ import {
 } from "lucide-react";
 import { COURSES, LEVELS, TIMETABLE, courseName, type Level } from "@/lib/nexus-data";
 import { groupOf, lessonsFor, type Icon, type Lesson } from "@/lib/lessons";
-import { askJarvis, generatePost, getShared, listShared, makeQuiz, speak, speechText, transcribe, type QuizQ, type SharedPost } from "@/lib/ai.functions";
-import { SESSION_BATCH, loadPosts, mergePosts, nextTopic, postedToday, remainingToday, savePosts, spendOne, toStored, type StoredPost } from "@/lib/feed-engine";
+import { askJarvis, generatePost, getShared, listShared, makeQuiz, speak, speakable, speechText, transcribe, type QuizQ, type SharedPost } from "@/lib/ai.functions";
+import { formatFeedDate, loadPosts, loadQuiz, mergePosts, nextTopic, postedToday, remainingToday, savePosts, saveQuiz, spendOne, toStored, type StoredPost } from "@/lib/feed-engine";
 import { kittenReady, speakOffline, stopKitten, warmKitten } from "@/lib/offline-voice";
 
 export type Profile = { level: Level; course: string; faculty: string };
@@ -30,6 +30,8 @@ let player: HTMLAudioElement | null = null;
 let node: AudioBufferSourceNode | null = null;
 let ac: AudioContext | null = null;
 let unlocked = false;
+let playerUrl: string | null = null;
+let voiceProgressFrame = 0;
 
 /** Call synchronously inside a user tap: unlocks programmatic audio on mobile browsers, so the voice still plays after the server reply arrives. */
 export function unlockVoice() {
@@ -45,38 +47,102 @@ export function unlockVoice() {
 }
 
 let voiceToken = 0;
-async function playVoice(text: string, onEnd?: () => void): Promise<boolean> {
+const VOICE_CACHE = "nexus-spoken-v1";
+
+async function voiceCacheRequest(text: string): Promise<Request | null> {
+  if (typeof caches === "undefined" || typeof crypto === "undefined" || !crypto.subtle) return null;
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return new Request(new URL(`/__nexus_voice_cache__/${hash}`, location.origin));
+  } catch { return null; }
+}
+
+async function readVoiceCache(request: Request | null): Promise<Blob | null> {
+  if (!request || typeof caches === "undefined") return null;
+  try { return (await (await caches.open(VOICE_CACHE)).match(request))?.blob() ?? null; } catch { return null; }
+}
+
+async function writeVoiceCache(request: Request | null, audio: Blob) {
+  if (!request || typeof caches === "undefined") return;
+  try {
+    const cache = await caches.open(VOICE_CACHE);
+    await cache.put(request, new Response(audio, { headers: { "Content-Type": audio.type || "audio/mpeg" } }));
+    const keys = await cache.keys();
+    while (keys.length > 15) {
+      const oldest = keys.shift();
+      if (oldest) await cache.delete(oldest);
+    }
+  } catch { /* browser storage is best-effort */ }
+}
+
+async function playVoice(text: string, onEnd?: () => void, onProgress?: (wordIndex: number) => void): Promise<boolean> {
   stopVoice();
   const my = ++voiceToken; // only the newest request may play — never two voices at once
-  if (!navigator.onLine) return speakOffline(text, onEnd, ac);
-  try {
-    const { audio, mime } = await speak({ data: { text } });
-    if (my !== voiceToken) return true; // a newer tap replaced this one
-    if (audio) {
-      // The tap that started this is long gone, so play through the AudioContext unlocked on tap (mobile autoplay policy).
-      if (unlocked && ac) {
-        const bin = atob(audio);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const buf = await ac.decodeAudioData(bytes.buffer as ArrayBuffer);
-        const n = ac.createBufferSource();
-        n.buffer = buf;
-        n.connect(ac.destination);
-        n.onended = () => onEnd?.();
-        n.start();
-        node = n;
+  const spoken = speakable(speechText(text));
+  const wordCount = Math.max(1, spoken.split(/\s+/).filter(Boolean).length);
+  const finish = () => {
+    if (my !== voiceToken) return;
+    onProgress?.(-1);
+    onEnd?.();
+  };
+  const playBlob = async (blob: Blob): Promise<boolean> => {
+    if (my !== voiceToken) return true;
+    onProgress?.(0);
+    if (unlocked && ac) {
+      try {
+        if (ac.state === "suspended") await ac.resume();
+        const buffer = await ac.decodeAudioData(await blob.arrayBuffer());
+        if (my !== voiceToken) return true;
+        const source = ac.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ac.destination);
+        node = source;
+        const startedAt = ac.currentTime;
+        const track = () => {
+          if (my !== voiceToken || node !== source) return;
+          const ratio = buffer.duration > 0 ? Math.min(1, (ac?.currentTime ?? startedAt) - startedAt) / buffer.duration : 0;
+          onProgress?.(Math.min(wordCount - 1, Math.floor(ratio * wordCount)));
+          if (ratio < 1) voiceProgressFrame = requestAnimationFrame(track);
+        };
+        source.onended = () => { cancelAnimationFrame(voiceProgressFrame); if (node === source) node = null; finish(); };
+        source.start();
+        voiceProgressFrame = requestAnimationFrame(track);
         return true;
-      }
-      const a = new Audio(`data:${mime};base64,${audio}`);
-      player = a;
-      a.onended = () => onEnd?.();
-      await a.play();
-      return true;
+      } catch { /* use the audio element fallback below */ }
     }
-  } catch { /* online voice failed */ }
-  return my === voiceToken && kittenReady() ? speakOffline(text, onEnd, ac) : false;
+    const url = URL.createObjectURL(blob);
+    playerUrl = url;
+    const audio = new Audio(url);
+    player = audio;
+    audio.ontimeupdate = () => {
+      if (audio.duration > 0) onProgress?.(Math.min(wordCount - 1, Math.floor(audio.currentTime / audio.duration * wordCount)));
+    };
+    audio.onended = () => { if (player === audio) player = null; URL.revokeObjectURL(url); playerUrl = null; finish(); };
+    audio.onerror = () => { if (player === audio) player = null; URL.revokeObjectURL(url); playerUrl = null; };
+    try { await audio.play(); return true; } catch { return false; }
+  };
+
+  const cacheRequest = await voiceCacheRequest(spoken);
+  const cached = await readVoiceCache(cacheRequest);
+  if (my !== voiceToken) return true;
+  if (cached) return playBlob(cached);
+  if (!navigator.onLine) return kittenReady() ? speakOffline(spoken, finish, ac, onProgress) : false;
+  try {
+    const { audio, mime } = await speak({ data: { text: spoken } });
+    if (my !== voiceToken) return true;
+    if (audio) {
+      const bin = atob(audio);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime || "audio/mpeg" });
+      void writeVoiceCache(cacheRequest, blob);
+      return playBlob(blob);
+    }
+  } catch { /* fall through to the on-device voice */ }
+  return my === voiceToken && kittenReady() ? speakOffline(spoken, finish, ac, onProgress) : false;
 }
-const stopVoice = () => { voiceToken++; try { node?.stop(); } catch { /* already stopped */ } node = null; player?.pause(); player = null; stopKitten(); };
+const stopVoice = () => { voiceToken++; cancelAnimationFrame(voiceProgressFrame); try { node?.stop(); } catch { /* already stopped */ } node = null; player?.pause(); player = null; if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = null; stopKitten(); };
 
 async function sharePost(id: string, title: string) {
   const url = `${window.location.origin}/?post=${id}`;
@@ -102,6 +168,16 @@ function timeAgo(at: number) {
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 }
 
+function SpeechReadAlong({ text, index }: { text: string; index: number }) {
+  const words = text.match(/\S+/g) ?? [];
+  if (!words.length) return null;
+  return (
+    <p aria-label="Read-along text" className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm leading-7 text-muted-foreground">
+      {words.map((word, i) => <span key={`${i}-${word}`} className={i === index ? "rounded bg-primary/30 px-0.5 text-foreground ring-1 ring-primary/40" : ""}>{word} </span>)}
+    </p>
+  );
+}
+
 function Author({ gold, faculty, name, meta }: { gold?: boolean | undefined; faculty?: string | undefined; name: ReactNode; meta: string }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -117,7 +193,7 @@ function Author({ gold, faculty, name, meta }: { gold?: boolean | undefined; fac
   );
 }
 
-const fromShared = (r: SharedPost): StoredPost => toStored(r.payload, { code: r.code, courseTitle: r.payload.courseTitle ?? r.code, topic: r.topic }, r.id, Date.parse(r.created_at) || Date.now());
+const fromShared = (r: SharedPost): StoredPost => toStored(r.payload, { code: r.code, courseTitle: r.payload.courseTitle ?? r.code, topic: r.topic }, r.id, Date.parse(r.created_at) || 0);
 
 function Visual({ l, hideTitle }: { l: Lesson; hideTitle?: boolean }) {
   const I = ICONS[l.icon];
@@ -219,6 +295,7 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
   const [extra, setExtra] = useState<StoredPost | null>(null);
   const [hidden, setHidden] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [lessonSpeech, setLessonSpeech] = useState<{ id: string; text: string; index: number } | null>(null);
   const [loadingVoice, setLoadingVoice] = useState<string | null>(null);
   const [aiPosts, setAiPosts] = useState<StoredPost[]>([]);
   const [writing, setWriting] = useState(false);
@@ -321,16 +398,19 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
   useEffect(() => { document.body.style.overflow = overlay ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [overlay]);
 
   const listen = async (l: Lesson) => {
-    if (playing === l.id || loadingVoice === l.id) { stopVoice(); setPlaying(null); setLoadingVoice(null); return; }
+    if (playing === l.id || loadingVoice === l.id) { stopVoice(); setPlaying(null); setLoadingVoice(null); setLessonSpeech(null); return; }
     unlockVoice(); // inside the tap, so the phone lets the voice play the moment it arrives
     setLoadingVoice(l.id); setPlaying(null);
     if (!navigator.onLine && !kittenReady()) toast("Preparing offline voice — first time takes a moment.");
     try {
       // Short spoken version = fast audio (about 2 seconds to start) and easy to follow.
       const say = (l as Partial<StoredPost>).say;
-      const text = say || `${l.title}. ${l.body.split(/\n+/)[0]} Remember it like this: ${l.trick}`;
+      const text = speakable(say || `${l.title}. ${l.body.split(/\n+/)[0]} Remember it like this: ${l.trick}`);
+      setLessonSpeech({ id: l.id, text, index: 0 });
       let ended = false;
-      const ok = await playVoice(text, () => { ended = true; setPlaying(null); });
+      const ok = await playVoice(text, () => { ended = true; setPlaying(null); setLessonSpeech(null); }, (index) => {
+        setLessonSpeech(index < 0 ? null : { id: l.id, text, index });
+      });
       setLoadingVoice(null);
       if (!ok) { setPlaying(null); toast("Voice is unavailable right now — try again shortly."); }
       else if (!ended) setPlaying(l.id);
@@ -396,9 +476,9 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
             {all.map((l, n) => {
               const ai = l as Lesson & Partial<StoredPost>;
               return (
-                <article key={l.id} className="feed-card card-solid overflow-hidden rounded-3xl">
+                <article key={l.id} className="lesson-card feed-card card-solid overflow-hidden rounded-3xl">
                   <div className="p-4 pb-3">
-                    <Author faculty={profile.faculty} name={<><CourseName name={course} /> AI</>} meta={`${ai.at ? timeAgo(ai.at) : `${n * 7 + 3}m`} · ${lvl} · ${l.code}`} />
+                    <Author faculty={profile.faculty} name={<><CourseName name={course} /> AI</>} meta={`${formatFeedDate(ai.at)} · ${lvl} · ${l.code}`} />
                     <h3 className="mt-3 font-display text-lg font-bold leading-snug">{l.title}</h3>
                     {ai.hook && <p className="mt-1 text-[15px] font-medium text-primary">{ai.hook}</p>}
                     <p className="mt-2 line-clamp-6 whitespace-pre-line text-[16px] leading-relaxed text-foreground/90">{l.body}</p>
@@ -406,6 +486,7 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
                   </div>
                   <button onClick={() => setView(l.id)} className="block w-full text-left" aria-label={`View ${l.title}`}><Visual l={l} /></button>
                   <Actions playing={playing === l.id} loading={loadingVoice === l.id} onListen={() => listen(l)} onView={() => setView(l.id)} onShare={() => sharePost(l.id, l.title)} />
+                  {lessonSpeech?.id === l.id && <SpeechReadAlong text={lessonSpeech.text} index={lessonSpeech.index} />}
                 </article>
               );
             })}
@@ -472,6 +553,7 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
               {viewed.hook && <p className="text-lg font-medium text-primary">{viewed.hook}</p>}
               {viewed.body.split(/\n+/).map((p) => <p key={p} className="text-[17px] leading-8 text-foreground/90">{p}</p>)}
               <Actions playing={playing === viewed.id} loading={loadingVoice === viewed.id} onListen={() => listen(viewed)} viewLabel="Quiz" onView={() => setQuiz(viewed)} onShare={() => sharePost(viewed.id, viewed.title)} />
+              {lessonSpeech?.id === viewed.id && <SpeechReadAlong text={lessonSpeech.text} index={lessonSpeech.index} />}
               {!!viewed.steps?.length && (
                 <div className="card-solid rounded-3xl p-5">
                   <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary"><GraduationCap className="h-4 w-4" /> Step by step</p>
