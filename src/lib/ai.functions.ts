@@ -45,7 +45,7 @@ export function validateQuizQuestions(value: unknown): QuizQ[] {
     const q = item as Partial<QuizQ>;
     if (typeof q.q !== "string" || !q.q.trim() || typeof q.why !== "string" || !q.why.trim()) return false;
     if (!Array.isArray(q.options) || q.options.length !== 4 || !q.options.every((option) => typeof option === "string" && option.trim())) return false;
-    if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) return false;
+    if (typeof q.answer !== "number" || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) return false;
     return new Set(q.options.map((option) => option.trim().toLowerCase())).size === 4;
   });
   return valid ? value as QuizQ[] : [];
@@ -250,10 +250,10 @@ export const makeQuiz = createServerFn({ method: "POST" })
       { role: "system", content: `You set practice questions for ${data.level} Nigerian university students. Write exactly 4 multiple-choice questions using only facts and examples explicitly stated in the supplied lesson. Difficulty: ${level}. Avoid unsupported facts and calculations unless the lesson provides enough information to verify every step. Before returning, independently check each answer and ensure exactly one option is correct and matches the answer index. Each has 4 distinct short options and one correct answer (index 0-3). The explanation is 1-2 plain sentences. If you cannot make four reliable questions, return {"questions":[]}. Plain text, no markdown. Reply ONLY with JSON: {"questions":[{"q":"...","options":["a","b","c","d"],"answer":0,"why":"..."}]}` },
         { role: "user", content: `${data.code} — ${data.title}\n\n${data.body}` },
       ], { json: true, max: 700 });
-      if (!text) return { questions: [] as QuizQ[] };
+      if (!text) return { questions: [] as QuizQ[], error: "busy" as const };
       const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { questions?: QuizQ[] };
       const questions = validateQuizQuestions(j.questions);
-      return questions.length ? { questions } : { questions: [], error: "invalid" as const };
+      return questions.length ? { questions, error: null as null } : { questions: [], error: "invalid" as const };
     } catch { return { questions: [] as QuizQ[], error: "invalid" as const }; }
   });
 

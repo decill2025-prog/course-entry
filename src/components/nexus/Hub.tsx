@@ -68,7 +68,7 @@ async function writeVoiceCache(request: Request | null, audio: Blob) {
   try {
     const cache = await caches.open(VOICE_CACHE);
     await cache.put(request, new Response(audio, { headers: { "Content-Type": audio.type || "audio/mpeg" } }));
-    const keys = await cache.keys();
+    const keys = [...await cache.keys()];
     while (keys.length > 15) {
       const oldest = keys.shift();
       if (oldest) await cache.delete(oldest);
@@ -101,7 +101,7 @@ async function playVoice(text: string, onEnd?: () => void, onProgress?: (wordInd
         const startedAt = ac.currentTime;
         const track = () => {
           if (my !== voiceToken || node !== source) return;
-          const ratio = buffer.duration > 0 ? Math.min(1, (ac?.currentTime ?? startedAt) - startedAt) / buffer.duration : 0;
+          const ratio = buffer.duration > 0 ? Math.min(1, Math.max(0, ((ac?.currentTime ?? startedAt) - startedAt) / buffer.duration)) : 0;
           onProgress?.(Math.min(wordCount - 1, Math.floor(ratio * wordCount)));
           if (ratio < 1) voiceProgressFrame = requestAnimationFrame(track);
         };
@@ -163,11 +163,6 @@ const HUES = [205, 258, 300, 340, 20, 55, 95, 150, 185];
 function CourseName({ name }: { name: string }) {
   return <>{[...name].map((ch, i) => <span key={i} style={{ color: ch === " " ? undefined : `oklch(0.78 0.16 ${HUES[i % HUES.length]})` }}>{ch}</span>)}</>;
 }
-function timeAgo(at: number) {
-  const m = Math.max(1, Math.round((Date.now() - at) / 60000));
-  return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
-}
-
 function SpeechReadAlong({ text, index }: { text: string; index: number }) {
   const words = text.match(/\S+/g) ?? [];
   if (!words.length) return null;
@@ -473,7 +468,7 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
               </div>
             )}
 
-            {all.map((l, n) => {
+            {all.map((l) => {
               const ai = l as Lesson & Partial<StoredPost>;
               return (
                 <article key={l.id} className="lesson-card feed-card card-solid overflow-hidden rounded-3xl">
@@ -740,6 +735,7 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
   });
   const [input, setInput] = useState("");
   const [state, setState] = useState<"idle" | "thinking" | "voice" | "speaking">("idle");
+  const [readAlong, setReadAlong] = useState<{ text: string; index: number } | null>(null);
   const [voice, setVoice] = useState<"off" | "rec" | "cancel">("off");
   const voiceRef = useRef<"off" | "rec" | "cancel">("off");
   const rec = useRef<MediaRecorder | null>(null);
@@ -773,12 +769,16 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
   const say = async (text: string) => {
     setState("voice");
     let ended = false;
+    const spoken = speakable(speechText(text));
+    setReadAlong({ text: spoken, index: 0 });
     try {
       // The voice reads the explanation, never raw code — code stays on screen where it can be copied.
-      const p = playVoice(speechText(text), () => { ended = true; setState("idle"); });
+      const p = playVoice(spoken, () => { ended = true; setState("idle"); setReadAlong(null); }, (index) => {
+        setReadAlong(index < 0 ? null : { text: spoken, index });
+      });
       const ok = await p;
-      if (!ok || ended) setState("idle"); else setState("speaking");
-    } catch { setState("idle"); }
+      if (!ok || ended) { setState("idle"); setReadAlong(null); } else setState("speaking");
+    } catch { setState("idle"); setReadAlong(null); }
   };
 
   const send = async (text: string) => {
@@ -813,7 +813,7 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     try {
-      const { text } = await transcribe({ data: { audio: btoa(bin), mime } });
+      const { text } = await transcribe({ data: { base64: btoa(bin), mime } });
       // Voice mode sends straight away — no typing needed.
       if (text) void send(text);
       else { setState("idle"); toast("Didn't catch that — tap the mic and try again."); }
@@ -895,16 +895,20 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
           <div className="space-y-5">
-            {msgs.map((m, i) => m.from === "me" ? (
-              <div key={i} className="flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-primary px-4 py-2.5 text-[16px] leading-relaxed text-primary-foreground">{m.text}</p></div>
-            ) : (
-              <div key={i} className="flex gap-3">
-                <Avatar faculty={faculty} size={30} />
-                <div className="min-w-0 flex-1 pt-1">
-                  <RichText text={m.text} fresh={m.fresh !== false} />
+            {msgs.map((m, i) => {
+              const spoken = m.from === "ai" ? speakable(speechText(m.text)) : "";
+              return m.from === "me" ? (
+                <div key={i} className="flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-primary px-4 py-2.5 text-[16px] leading-relaxed text-primary-foreground">{m.text}</p></div>
+              ) : (
+                <div key={i} className="flex gap-3">
+                  <Avatar faculty={faculty} size={30} />
+                  <div className="min-w-0 flex-1 pt-1">
+                    <RichText text={m.text} fresh={m.fresh !== false} />
+                    {readAlong?.text === spoken && <SpeechReadAlong text={readAlong.text} index={readAlong.index} />}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {(state === "thinking" || state === "voice") && (
               <div className="flex items-center gap-3"><Avatar faculty={faculty} size={30} /><span className="typing-dots" aria-label="Nexus is typing"><i /><i /><i /></span><span className="text-xs text-muted-foreground">{state === "voice" ? "Preparing voice…" : "Thinking…"}</span></div>
             )}
@@ -948,10 +952,15 @@ function Quiz({ lesson, level, onClose }: { lesson: Lesson; level: Level; onClos
   const [score, setScore] = useState(0);
   const start = async (d: "easy" | "medium" | "hard") => {
     setDiff(d); setQs(null); setErr(null); setI(0); setPick(null); setScore(0);
-    if (!navigator.onLine) { setErr("You're offline. Quizzes need internet — your lesson is still saved."); return; }
+    if (!navigator.onLine) {
+      const saved = loadQuiz(lesson.id, d);
+      if (saved.length) setQs(saved);
+      else setErr("No saved questions for this level yet. Connect once to prepare this quiz for offline use.");
+      return;
+    }
     try {
       const r = await makeQuiz({ data: { title: lesson.title, code: lesson.code, body: `${lesson.body}\nTrick: ${lesson.trick}\nTrap: ${lesson.trap}`, level, difficulty: d } });
-      if (r.questions.length) setQs(r.questions);
+      if (r.questions.length) { setQs(r.questions); saveQuiz(lesson.id, d, r.questions); }
       else setErr(r.error === "busy" ? "Many students are practising now. Try again in a few seconds." : "Couldn't build this quiz. Tap a level to try again.");
     } catch { setErr("Connection dropped. Tap a level to try again."); }
   };

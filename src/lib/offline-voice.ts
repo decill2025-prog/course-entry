@@ -45,13 +45,14 @@ export async function speakOffline(text: string, onEnd?: () => void, shared?: Au
         const audioContext = ctx;
         if (!audioContext) { res(); return; }
         const node = audioContext.createBufferSource();
-        node.buffer = a.toAudioBuffer(audioContext);
+        const audioBuffer = a.toAudioBuffer(audioContext);
+        node.buffer = audioBuffer;
         node.connect(audioContext.destination);
         const activeNode = node;
         let frame = 0;
         const track = () => {
           if (src !== activeNode) return;
-          const progress = activeNode.buffer.duration > 0 ? Math.min(1, (audioContext.currentTime - startedAt) / activeNode.buffer.duration) : 0;
+          const progress = audioBuffer.duration > 0 ? Math.min(1, (audioContext.currentTime - startedAt) / audioBuffer.duration) : 0;
           onProgress?.(Math.min(totalWords - 1, completedWords + Math.floor(progress * phraseWords)));
           if (progress < 1) frame = requestAnimationFrame(track);
         };

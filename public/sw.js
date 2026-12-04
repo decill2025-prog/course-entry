@@ -1,6 +1,7 @@
 // Service Worker for FUTES Nexus (Itoka & Lovable)
 const CACHE_NAME = "nexus-v3";
 const VOICE_CACHE = "nexus-kitten-v1";
+const AUDIO_CACHE = "nexus-spoken-v1";
 const ASSETS_TO_CACHE = [
   "/",
   "/favicon.png",
@@ -25,7 +26,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== VOICE_CACHE) return caches.delete(key);
+          if (key !== CACHE_NAME && key !== VOICE_CACHE && key !== AUDIO_CACHE) return caches.delete(key);
         })
       )
     )

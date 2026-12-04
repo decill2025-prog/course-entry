@@ -22,8 +22,8 @@ export function dayKeyWAT(now = new Date()): string {
 }
 
 /** Show the stored publication time, never an invented relative-minute fallback. */
-export function formatFeedDate(at: number): string {
-  if (!Number.isFinite(at) || at <= 0) return "Date unavailable";
+export function formatFeedDate(at: number | undefined): string {
+  if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) return "Date unavailable";
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("day")} ${part("month")} ${part("year")} · ${part("hour")}:${part("minute")} WAT`;
