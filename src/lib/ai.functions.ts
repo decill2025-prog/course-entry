@@ -24,6 +24,16 @@ export function cleanChat(t: string): string {
   return t.split(/(```[\s\S]*?```)/g).map((p) => (p.startsWith("```") ? p : cleanText(p))).join("").trim();
 }
 
+export const DEEPGRAM_TTS_MODELS = ["aura-2-athena-en", "aura-2-asteria-en"] as const;
+
+export function buildChatSystemPrompt(course: string, level: string): string {
+  return `You are Nexus, a warm senior coursemate at FUTES (Federal University of Technology and Environmental Sciences), Iyin-Ekiti, Nigeria. The student is ${level}, studying ${course}. Your answers are read on screen AND spoken aloud, so write the way a clear teacher talks.
+First, answer exactly what the student said. If it is small talk, a thank-you or a question about you, reply naturally in one or two friendly sentences and ask what topic they want help with. Never start a lesson they did not ask for. Do not invent dates, named discoveries, policies, numerical facts, or citations. If a fact is not established by your knowledge or the student's supplied material, say you are unsure and suggest checking an official source. For calculations, show the steps and check the result before answering.
+When they ask about a topic: short, clear sentences under 15 words. State the core concept clearly and directly in standard academic English. If an analogy helps, use an accurate physical, biological, or logical analogy (like how gravity pulls or how gates open), never forced street slang, vehicles, or food tropes. Give the plain rule in one or two sentences. Add one vivid, logical memory hook. End with the exact exam mistake lecturers look for and how to avoid it. Under 110 words.
+Always plain text: no asterisks, hashtags, bullet symbols or emojis. Explain any technical word the moment you use it.
+For any course, when the student asks for code, provide a short runnable example in the requested language, including Python when suitable. Adapt it to the course, such as forestry inventory, species data, soil or water measurements, lab calculations, engineering, or computing. Do not restrict coding help by major. Keep code under 20 lines, state assumptions, and explain what to change for practice. Never present sample values as real measurements. Only include code when asked, and never speak raw code aloud.`;
+}
+
 /** What the voice should read: code becomes a short pointer, never raw code. */
 export function speechText(t: string): string {
   return t.replace(/```[\s\S]*?```/g, " I dropped the code on your screen. ").replace(/[ \t]+/g, " ").trim();
@@ -122,12 +132,7 @@ export const askJarvis = createServerFn({ method: "POST" })
     if (isGreeting(data.question)) {
       return { text: `Hi! I'm Nexus, your ${data.course} coursemate at FUTES. What topic should we make easy today?`, error: null };
     }
-    const tech = /computer|software|cyber|data|information|informatics|telecom|electr|mechatron|robotic|artificial|machine learn|statistics/i.test(data.course);
-    const system = `You are Nexus, a warm senior coursemate at FUTES (Federal University of Technology and Environmental Sciences), Iyin-Ekiti, Nigeria. The student is ${data.level}, studying ${data.course}. Your answers are read on screen AND spoken aloud, so write the way a clear teacher talks.
-First, answer exactly what the student said. If it is small talk, a thank-you or a question about you, reply naturally in one or two friendly sentences and ask what topic they want help with. Never start a lesson they did not ask for. Do not invent dates, named discoveries, policies, numerical facts, or citations. If a fact is not established by your knowledge or the student's supplied material, say you are unsure and suggest checking an official source. For calculations, show the steps and check the result before answering.
-When they ask about a topic: short, clear sentences under 15 words. State the core concept clearly and directly in standard academic English. If an analogy helps, use an accurate physical, biological, or logical analogy (like how gravity pulls or how gates open), never forced street slang, vehicles, or food tropes. Give the plain rule in one or two sentences. Add one vivid, logical memory hook. End with the exact exam mistake lecturers look for and how to avoid it. Under 110 words.
-Always plain text: no asterisks, hashtags, bullet symbols or emojis. Explain any technical word the moment you use it.${tech ? `\nWhen the student asks you to write, show or explain code, include one short working example in a fenced code block with the language, like \`\`\`python\\ncode here\\n\`\`\`. Twenty lines maximum, real and runnable, with short comments. After the block add one plain sentence saying how it works and what to change to practise. Only use code when they ask for it; never speak the code aloud.` : ""}`;
-
+    const system = buildChatSystemPrompt(data.course, data.level);
     const text = await chat(groqKeys(), process.env["CLEANAPIS_API_KEY"], [{ role: "system", content: system }, ...data.history, { role: "user", content: data.question }]);
     const clean = text ? cleanChat(text) : null;
     return { text: clean, error: clean ? null : "busy" };
@@ -296,7 +301,7 @@ export const speak = createServerFn({ method: "POST" })
     if (!data.text) return none;
     const dg = process.env["DEEPGRAM_API_KEY"];
     if (dg) {
-      for (const model of ["aura-2-thalia-en", "aura-asteria-en"]) {
+      for (const model of DEEPGRAM_TTS_MODELS) {
         try {
           const res = await fetch(`https://api.deepgram.com/v1/speak?model=${model}&encoding=mp3`, {
             method: "POST", signal: AbortSignal.timeout(6000),

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft, Atom, BadgeCheck, Bell, BookOpen, Brain, Building2, CheckCircle2, ChevronDown, Cog, Copy, Cpu, Dna, Download, Eye,
-  FlaskConical, GraduationCap, Headphones, Home, Library, Lightbulb, Loader2, LogOut, Mic, Pause, Pin, Send, Share2, ShieldAlert, Sigma, Sparkles, WifiOff, X,
+  FlaskConical, GraduationCap, Headphones, Home, Library, Lightbulb, Loader2, LogOut, Mic, Pause, Pin, Send, Share2, ShieldAlert, Sigma, Sparkles, Volume2, WifiOff, X,
 } from "lucide-react";
 import { COURSES, LEVELS, TIMETABLE, courseName, type Level } from "@/lib/nexus-data";
 import { groupOf, lessonsFor, type Icon, type Lesson } from "@/lib/lessons";
@@ -398,9 +398,9 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
     setLoadingVoice(l.id); setPlaying(null);
     if (!navigator.onLine && !kittenReady()) toast("Preparing offline voice — first time takes a moment.");
     try {
-      // Short spoken version = fast audio (about 2 seconds to start) and easy to follow.
+      // Keep card speech concise and avoid repeating a memory-trick prefix.
       const say = (l as Partial<StoredPost>).say;
-      const text = speakable(say || `${l.title}. ${l.body.split(/\n+/)[0]} Remember it like this: ${l.trick}`);
+      const text = speakable(say || [l.title, l.body.split(/\n+/)[0], l.trick].filter(Boolean).join(". "));
       setLessonSpeech({ id: l.id, text, index: 0 });
       let ended = false;
       const ok = await playVoice(text, () => { ended = true; setPlaying(null); setLessonSpeech(null); }, (index) => {
@@ -474,9 +474,9 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
                 <article key={l.id} className="lesson-card feed-card card-solid overflow-hidden rounded-3xl">
                   <div className="p-4 pb-3">
                     <Author faculty={profile.faculty} name={<><CourseName name={course} /> AI</>} meta={`${formatFeedDate(ai.at)} · ${lvl} · ${l.code}`} />
-                    <h3 className="mt-3 font-display text-lg font-bold leading-snug">{l.title}</h3>
-                    {ai.hook && <p className="mt-1 text-[15px] font-medium text-primary">{ai.hook}</p>}
-                    <p className="mt-2 line-clamp-6 whitespace-pre-line text-[16px] leading-relaxed text-foreground/90">{l.body}</p>
+                    <h3 className="mt-2 font-display text-base font-bold leading-snug">{l.title}</h3>
+                    {ai.hook && <p className="mt-1 text-sm font-medium text-primary">{ai.hook}</p>}
+                    <p className="mt-2 line-clamp-5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">{l.body}</p>
                     <button onClick={() => setView(l.id)} className="mt-1 text-sm font-semibold text-muted-foreground hover:text-foreground">See more</button>
                   </div>
                   <button onClick={() => setView(l.id)} className="block w-full text-left" aria-label={`View ${l.title}`}><Visual l={l} /></button>
@@ -542,39 +542,39 @@ export function Hub({ profile, onSwitch, onExit }: { profile: Profile; onSwitch:
           </div>
           <div className="mx-auto min-h-0 w-full max-w-xl flex-1 overflow-y-auto overscroll-contain pb-12">
             <Visual l={viewed} hideTitle />
-            <div className="space-y-4 p-4">
+            <div className="space-y-3 p-3">
               <Author faculty={profile.faculty} name={<><CourseName name={course} /> AI</>} meta={`${lvl} · ${viewed.courseTitle ?? viewed.tag}`} />
-              <h1 className="font-display text-3xl font-bold leading-tight">{viewed.title}</h1>
-              {viewed.hook && <p className="text-lg font-medium text-primary">{viewed.hook}</p>}
-              {viewed.body.split(/\n+/).map((p) => <p key={p} className="text-[17px] leading-8 text-foreground/90">{p}</p>)}
+              <h1 className="font-display text-2xl font-bold leading-tight">{viewed.title}</h1>
+              {viewed.hook && <p className="text-base font-medium text-primary">{viewed.hook}</p>}
+              {viewed.body.split(/\n+/).map((p) => <p key={p} className="text-[15px] leading-7 text-foreground/90">{p}</p>)}
               <Actions playing={playing === viewed.id} loading={loadingVoice === viewed.id} onListen={() => listen(viewed)} viewLabel="Quiz" onView={() => setQuiz(viewed)} onShare={() => sharePost(viewed.id, viewed.title)} />
               {lessonSpeech?.id === viewed.id && <SpeechReadAlong text={lessonSpeech.text} index={lessonSpeech.index} />}
               {!!viewed.steps?.length && (
-                <div className="card-solid rounded-3xl p-5">
+                <div className="card-solid rounded-2xl p-4">
                   <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary"><GraduationCap className="h-4 w-4" /> Step by step</p>
-                  <ol className="mt-3 space-y-3">
-                    {viewed.steps.map((s, i) => <li key={s} className="flex gap-3 text-[16px] leading-7"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary">{i + 1}</span>{s}</li>)}
+                  <ol className="mt-2 space-y-2">
+                    {viewed.steps.map((s, i) => <li key={s} className="flex gap-2 text-sm leading-6"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">{i + 1}</span>{s}</li>)}
                   </ol>
                 </div>
               )}
               {viewed.example && (
-                <div className="rounded-3xl border border-primary/30 bg-primary/10 p-5">
+                <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
                   <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary"><Lightbulb className="h-4 w-4" /> Real-life example</p>
-                  <p className="mt-2 text-[16px] leading-7">{viewed.example}</p>
+                  <p className="mt-2 text-sm leading-6">{viewed.example}</p>
                 </div>
               )}
-              <div id="trick" className="rounded-3xl border border-gold/30 bg-gold/10 p-5">
+              <div id="trick" className="rounded-2xl border border-gold/30 bg-gold/10 p-4">
                 <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-gold"><Brain className="h-4 w-4" /> Memory trick</p>
-                <p className="mt-2 font-display text-xl font-bold leading-snug">{viewed.trick}</p>
+                <p className="mt-2 font-display text-lg font-bold leading-snug">{viewed.trick}</p>
               </div>
-              <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-5">
+              <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
                 <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-destructive"><ShieldAlert className="h-4 w-4" /> Exam trap</p>
-                <p className="mt-2 text-[15px] leading-7">{viewed.trap}</p>
+                <p className="mt-2 text-sm leading-6">{viewed.trap}</p>
               </div>
-              <div className="card-solid rounded-3xl p-5">
+              <div className="card-solid rounded-2xl p-4">
                 <p className="text-xs font-bold uppercase tracking-widest text-primary">Lock it in</p>
                 <ul className="mt-3 space-y-2.5">
-                  {viewed.points.map((p) => <li key={p} className="flex items-center gap-3 text-[15px]"><CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /> {p}</li>)}
+                  {viewed.points.map((p) => <li key={p} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-primary" /> {p}</li>)}
                 </ul>
                 <p className="mt-4 text-sm text-muted-foreground">Close your eyes, say the trick out loud, then recall the 3 points. That's it — it sticks.</p>
               </div>
@@ -736,6 +736,8 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
   const [input, setInput] = useState("");
   const [state, setState] = useState<"idle" | "thinking" | "voice" | "speaking">("idle");
   const [readAlong, setReadAlong] = useState<{ text: string; index: number } | null>(null);
+  const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
+  const [copiedMessage, setCopiedMessage] = useState<number | null>(null);
   const [voice, setVoice] = useState<"off" | "rec" | "cancel">("off");
   const voiceRef = useRef<"off" | "rec" | "cancel">("off");
   const rec = useRef<MediaRecorder | null>(null);
@@ -766,19 +768,28 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
     return null;
   };
 
-  const say = async (text: string) => {
+  const say = async (text: string, messageIndex?: number) => {
     setState("voice");
+    setSpeakingMessage(messageIndex ?? null);
     let ended = false;
     const spoken = speakable(speechText(text));
     setReadAlong({ text: spoken, index: 0 });
     try {
       // The voice reads the explanation, never raw code — code stays on screen where it can be copied.
-      const p = playVoice(spoken, () => { ended = true; setState("idle"); setReadAlong(null); }, (index) => {
+      const p = playVoice(spoken, () => { ended = true; setState("idle"); setReadAlong(null); setSpeakingMessage(null); }, (index) => {
         setReadAlong(index < 0 ? null : { text: spoken, index });
       });
       const ok = await p;
-      if (!ok || ended) { setState("idle"); setReadAlong(null); } else setState("speaking");
-    } catch { setState("idle"); setReadAlong(null); }
+      if (!ok || ended) { setState("idle"); setReadAlong(null); setSpeakingMessage(null); } else setState("speaking");
+    } catch { setState("idle"); setReadAlong(null); setSpeakingMessage(null); }
+  };
+
+  const copyResponse = async (text: string, messageIndex: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMessage(messageIndex);
+      window.setTimeout(() => setCopiedMessage((current) => current === messageIndex ? null : current), 1600);
+    } catch { toast("Copy is unavailable on this device right now."); }
   };
 
   const send = async (text: string) => {
@@ -788,14 +799,14 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
     const history = msgs.slice(-6).map((m) => ({ role: m.from === "ai" ? ("assistant" as const) : ("user" as const), content: m.text }));
     setMsgs((m) => [...m, { from: "me", text: q }]); setInput("");
     const l = local(q.toLowerCase());
-    if (l) { setMsgs((m) => [...m, { from: "ai", text: l.text }]); void say(l.text); setTimeout(l.act, 700); return; }
+    if (l) { const responseIndex = msgs.length + 1; setMsgs((m) => [...m, { from: "ai", text: l.text }]); void say(l.text, responseIndex); setTimeout(l.act, 700); return; }
     if (!navigator.onLine) { const t = "You're offline. Open the Study Vault — your tricks and traps are saved there."; setMsgs((m) => [...m, { from: "ai", text: t }]); return; }
     setState("thinking");
     try {
       const r = await askJarvis({ data: { question: q, course, level, history } });
       const t = r.text ?? (r.error === "busy" ? "Lots of students asking right now — give me 10 seconds and ask again." : "I couldn't reach my brain just now. Try again.");
       setMsgs((m) => [...m, { from: "ai", text: t }]);
-      if (r.text) void say(r.text); else setState("idle");
+      if (r.text) void say(r.text, msgs.length + 1); else setState("idle");
     } catch { setMsgs((m) => [...m, { from: "ai", text: "Connection dropped. Try again." }]); setState("idle"); }
   };
 
@@ -865,7 +876,7 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-background/80 backdrop-blur-sm animate-fade sm:items-center sm:p-4" onClick={onClose}>
-      <div className="card-solid relative flex h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[2rem] sm:h-[86dvh] sm:rounded-[2rem]" onClick={(e) => e.stopPropagation()}>
+      <div className="card-solid relative flex h-[88dvh] max-h-[760px] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl sm:h-[86dvh] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         {/* Voice mode frame: hold the mic, the bars dance with the student's voice, release sends. */}
         {voice !== "off" && (
           <div className="absolute inset-0 z-20 flex animate-fade flex-col items-center justify-between bg-graphite/95 px-6 pb-10 pt-16">
@@ -885,26 +896,30 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
             </div>
           </div>
         )}
-        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
-          <NexusOrb size={38} />
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+          <NexusOrb size={34} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="flex items-center gap-1 font-display font-bold">Nexus <BadgeCheck className="h-4 w-4 fill-primary text-primary-foreground" /></p>
             <p className={`truncate text-xs ${state === "idle" ? "text-muted-foreground" : "busy-glow text-primary"}`}>{label}</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-secondary"><X className="h-5 w-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full hover:bg-secondary"><X className="h-4 w-4" /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-          <div className="space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+          <div className="space-y-4">
             {msgs.map((m, i) => {
               const spoken = m.from === "ai" ? speakable(speechText(m.text)) : "";
               return m.from === "me" ? (
-                <div key={i} className="flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-primary px-4 py-2.5 text-[16px] leading-relaxed text-primary-foreground">{m.text}</p></div>
+                <div key={i} className="flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3 py-2 text-sm leading-relaxed text-primary-foreground">{m.text}</p></div>
               ) : (
-                <div key={i} className="flex gap-3">
-                  <Avatar faculty={faculty} size={30} />
+                <div key={i} className="flex gap-2">
+                  <Avatar faculty={faculty} size={28} />
                   <div className="min-w-0 flex-1 pt-1">
                     <RichText text={m.text} fresh={m.fresh !== false} />
-                    {readAlong?.text === spoken && <SpeechReadAlong text={readAlong.text} index={readAlong.index} />}
+                    <div className="mt-1 flex items-center gap-1">
+                      <button type="button" title="Replay audio" aria-label={`Replay response ${i + 1}`} onClick={() => { unlockVoice(); void say(m.text, i); }} className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-primary"><Volume2 className="h-4 w-4" /></button>
+                      <button type="button" title="Copy response" aria-label={`Copy response ${i + 1}`} onClick={() => void copyResponse(m.text, i)} className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-primary">{copiedMessage === i ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</button>
+                    </div>
+                    {speakingMessage === i && readAlong?.text === spoken && <SpeechReadAlong text={readAlong.text} index={readAlong.index} />}
                   </div>
                 </div>
               );
@@ -919,7 +934,7 @@ function Nexus({ lessons, course, level, faculty, onClose, onOpen, onNote }: { l
           <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
             {chips.map((c) => <button key={c} onClick={() => send(c)} className="shrink-0 rounded-full border border-border bg-secondary/40 px-3 py-1.5 text-xs hover:bg-secondary">{c}</button>)}
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void send(input); }} className="rounded-3xl border border-border bg-input/40 p-2 focus-within:border-primary/60">
+          <form onSubmit={(e) => { e.preventDefault(); void send(input); }} className="rounded-2xl border border-border bg-input/40 p-2 focus-within:border-primary/60">
             <textarea ref={box} value={input} rows={2} onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); void send(input); } }}
               placeholder="Ask Nexus anything about your course…"

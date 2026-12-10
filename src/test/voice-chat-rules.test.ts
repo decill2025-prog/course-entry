@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanChat, isGhostTranscript, isGreeting, speechText, validateQuizQuestions } from "@/lib/ai.functions";
+import { buildChatSystemPrompt, cleanChat, DEEPGRAM_TTS_MODELS, isGhostTranscript, isGreeting, speechText, validateQuizQuestions } from "@/lib/ai.functions";
 
 describe("Nexus chat greeting", () => {
   it("treats hi as a greeting", () => expect(isGreeting("hi")).toBe(true));
@@ -18,6 +18,18 @@ describe("chat code blocks", () => {
   });
   it("strips markdown noise from prose", () => expect(cleanChat("a **bold** idea")).toBe("a bold idea"));
   it("never reads code aloud", () => expect(speechText("Look:\n```js\nlet x = 1;\n```")).not.toContain("let x"));
+});
+
+describe("cross-course coding and speech voice", () => {
+  it("offers requested Python help to Forestry students", () => {
+    const prompt = buildChatSystemPrompt("Forestry", "200L");
+    expect(prompt).toContain("For any course");
+    expect(prompt).toContain("including Python when suitable");
+    expect(prompt).toContain("forestry inventory");
+  });
+  it("uses the requested Aura-2 voice with a Deepgram backup", () => {
+    expect(DEEPGRAM_TTS_MODELS).toEqual(["aura-2-athena-en", "aura-2-asteria-en"]);
+  });
 });
 
 describe("quiz safety checks", () => {
