@@ -7,6 +7,7 @@
 - [x] Shared lesson library in database (works on any domain)
 - [x] Practice quiz, ChatGPT-style chat box, editable voice input, fast Deepgram voice, Student guide 2026/2027
 - [ ] Real departmental timetable (waiting on user)
-- [ ] Repair microphone transcription, make speech steadier, and add read-along tracking
-- [ ] Save quizzes and spoken audio for offline replay; improve lesson-card presentation
-- [ ] Show accurate publication dates in West Africa Time and reduce unsupported AI claims
+- [x] Repair microphone transcription, make speech steadier, and add read-along tracking
+- [x] Save quizzes and spoken audio for offline replay; improve lesson-card presentation
+- [x] Show accurate publication dates in West Africa Time and reduce unsupported AI claims
+- [x] Add chat replay/copy, support code requests across all courses, compact phone layouts, and prefer Deepgram Aura-2 Athena
